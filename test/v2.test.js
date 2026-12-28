@@ -9,6 +9,7 @@ import { createApp } from '../server/app.js';
 import { createOuraSync, NOT_CONFIGURED_MESSAGE } from '../server/oura.js';
 import { formatSnapshotDate, latestDisplaySnapshot, reviewDuplicates, duplicateReviewCsv } from '../src/v2/finance.js';
 import { titleForPath, isV2Path } from '../src/lib/routeTitle.js';
+import { netWorthTrend } from '../src/v2/data.js';
 
 let dir, db, server, base, ouraCalls, ouraMode;
 const j = async (p) => (await fetch(base + p)).json();
@@ -160,4 +161,21 @@ test('transaction edit (date + amount) and delete endpoint', async () => {
   assert.equal((await fetch(`${base}/api/entities/FinancialTransaction/${extra.id}`)).status, 404);
   assert.equal((await fetch(`${base}/api/entities/FinancialTransaction/${extra.id}`, { method: 'DELETE' })).status, 404);
   assert.equal((await fetch(`${base}/api/entities/FinancialTransaction/${keep.id}`)).status, 200);
+});
+
+test('netWorthTrend: totalAssets = cash + invested (debt excluded), netWorth unchanged', () => {
+  const snaps = [
+    // Two dates, both daily; newest snapshot per date wins.
+    { date: '2026-01-02', time_horizon: 'daily', created_date: '2026-01-02T09:00:00Z', cash_balance: 1000, invested_balance: 5000, total_debt: 2000, account_balances: [] },
+    { date: '2026-01-01', time_horizon: 'daily', created_date: '2026-01-01T09:00:00Z', cash_balance: 0, invested_balance: 0, total_debt: 0,
+      account_balances: [{ balance: 800 }, { balance: -300 }] },
+    // Non-daily snapshot is ignored.
+    { date: '2026-01-03', time_horizon: 'monthly', created_date: '2026-01-03T09:00:00Z', cash_balance: 9999, invested_balance: 0, total_debt: 0, account_balances: [] },
+  ];
+  const trend = netWorthTrend(snaps);
+  assert.deepEqual(trend, [
+    // Derived from account_balances: cash 800 (positive), debt 300, invested 0.
+    { date: '2026-01-01', netWorth: 500, totalAssets: 800 },
+    { date: '2026-01-02', netWorth: 4000, totalAssets: 6000 },
+  ]);
 });

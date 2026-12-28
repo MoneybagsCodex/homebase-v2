@@ -274,9 +274,23 @@ export function Overview({ d, loading }) {
             <div className="grid md:grid-cols-2 gap-10 mt-5">
               <BurnLanes s={d?.snap} />
               <div className="min-w-0">
-                <Label>Net worth trend</Label>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <Label>Net worth trend</Label>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs v2-soft">
+                    {[['Net Worth', '#FBBF24'], ['Total Assets', '#E2E8F0']].map(([name, c]) => (
+                      <span key={name} className="inline-flex items-center gap-1.5">
+                        <span className="inline-block w-2 h-2 rounded-full" style={{ background: c, boxShadow: `0 0 6px ${c}` }} />
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
                 <div className="mt-3 -mx-2">
-                  <GlowArea data={netWorth} className="v2-chart-clean v2-glow-gold" series={[{ key: 'netWorth', name: 'Net Worth', color: '#FBBF24', fillOpacity: 0.3 }]} height={200}
+                  <GlowArea data={netWorth} className="v2-chart-clean v2-glow-gold" height={200}
+                    series={[
+                      { key: 'netWorth', name: 'Net Worth', color: '#FBBF24', fillOpacity: 0.3 },
+                      { key: 'totalAssets', name: 'Total Assets', color: '#E2E8F0', fillOpacity: 0.08, strokeWidth: 1.6, strokeDasharray: '5 4' },
+                    ]}
                     fmt={(v) => (typeof v === 'number' ? '$' + Math.round(v / 1000) + 'k' : v)}
                     tooltipFmt={(v) => (typeof v === 'number' ? money(v) : v)} />
                 </div>

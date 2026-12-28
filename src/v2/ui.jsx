@@ -65,7 +65,7 @@ const tipStyle = {
   color: '#F8FAFC', fontSize: 12, boxShadow: '0 12px 30px rgba(0,0,0,.5)',
 };
 
-// Glowing multi-series area chart. series: [{key,name,color,fillOpacity?}]
+// Glowing multi-series area chart. series: [{key,name,color,fillOpacity?,strokeWidth?,strokeDasharray?}]
 export function GlowArea({ data, series, height = 220, fmt = (v) => v, tooltipFmt = fmt, yDomain, hideY, className = '' }) {
   const id = useId().replace(/:/g, '');
   if (!data || data.length < 2) {
@@ -88,8 +88,8 @@ export function GlowArea({ data, series, height = 220, fmt = (v) => v, tooltipFm
           <YAxis tickLine={false} axisLine={false} width={hideY ? 0 : 52} tickFormatter={fmt} domain={yDomain || ['auto', 'auto']} hide={hideY} />
           <Tooltip contentStyle={tipStyle} labelFormatter={(d) => fdate(d)} formatter={(v, n) => [tooltipFmt(v), n]} cursor={{ stroke: 'rgba(255,255,255,.2)' }} />
           {series.map((s) => (
-            <Area key={s.key} type="monotone" dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={2.2}
-              fill={`url(#a${id}${s.key})`} connectNulls dot={false} activeDot={{ r: 4, fill: s.color, stroke: '#fff' }} />
+            <Area key={s.key} type="monotone" dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={s.strokeWidth ?? 2.2}
+              strokeDasharray={s.strokeDasharray} fill={`url(#a${id}${s.key})`} connectNulls dot={false} activeDot={{ r: 4, fill: s.color, stroke: '#fff' }} />
           ))}
         </AreaChart>
       </ResponsiveContainer>

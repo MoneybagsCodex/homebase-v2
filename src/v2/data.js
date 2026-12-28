@@ -1,6 +1,6 @@
 // Data layer for /v2. Loads via GET; writes only happen from explicit user actions (edit drawer / import) via the local API (see api.js).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatSnapshotDate, latestDisplaySnapshot } from './finance';
+import { formatSnapshotDate, latestDisplaySnapshot } from './finance.js';
 
 const SOURCES = {
   snapshots: 'FinanceSnapshot?sort=-date,-created_date&limit=500',
@@ -208,7 +208,7 @@ function latestSnapshot(snaps) {
 
 // Mirrors the "Net Worth Trend (30d)" series in src/pages/MasterDashboard.jsx (finance useMemo).
 // v1 gets FinanceSnapshot.list() in created_date DESC order; the dedupe tie-break depends on it.
-function netWorthTrend(snaps) {
+export function netWorthTrend(snaps) {
   const acctCash = (s) => {
     if (s?.cash_balance != null && s.cash_balance !== 0) return s.cash_balance;
     return (s?.account_balances || []).reduce((sum, a) => sum + (a.balance > 0 ? a.balance : 0), 0);
@@ -235,7 +235,11 @@ function netWorthTrend(snaps) {
     .filter(hasData)
     .slice(0, 30)
     .reverse()
-    .map((s) => ({ date: s.date, netWorth: acctCash(s) + acctInvested(s) - acctDebt(s) }));
+    .map((s) => ({
+      date: s.date,
+      netWorth: acctCash(s) + acctInvested(s) - acctDebt(s),
+      totalAssets: acctCash(s) + acctInvested(s),
+    }));
 }
 
 function derive(raw) {
