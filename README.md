@@ -13,6 +13,7 @@ Node.js + Express + SQLite (`better-sqlite3`) on the back end, React + Vite + Ta
 
 Each merge to `main` adds a short entry below (newest first).
 
+- **2026-12-28 — `.env.example` & API key setup guide:** Added `.env.example` and step-by-step setup links in `README.md` for optional Oura Cloud tokens/OAuth, local Poppler PDF parsing, and loading `.env`.
 - **2026-12-28 (`81da108`) — Overview Total Assets trend line:** Added a dashed platinum **Total Assets** line alongside warm-gold **Net Worth** on the Overview Net Worth Trend chart, with a compact legend and dual-value currency hover tooltip.
 - **2026-12-28 (`beb7987`) — Tab title, Oura sync, Finance snapshot date & duplicate review:**
   - Served `<title>Homebase v2</title>` across `/v2` and all `/v2/*` routes.
@@ -60,7 +61,29 @@ On first start, if the database is missing or empty, `./data/` is created and se
 Oura credentials are read from the environment (or `app_settings` rows `oura_access_token`, `oura_refresh_token`, `oura_client_id`, `oura_client_secret`); they are never logged, returned by the API or committed.
 Without them, `POST /api/oura/sync` returns `{ "success": false, "configured": false, "message": "..." }` and the button shows that message.
 
-Example: `PORT=4000 HOMEBASE_DB_PATH=/tmp/hb.db npm start`.
+### Where to set up keys & `.env`
+
+No AI, bank, or Plaid API keys are required — HomeBase v2 runs 100% locally out of the box. Everything below is optional:
+
+1. **Create a local `.env` file (never committed):**
+   ```bash
+   cp .env.example .env
+   ```
+   `.env` is already in `.gitignore`. Load it in your shell before starting:
+   ```bash
+   set -a; source .env; set +a; npm start
+   ```
+   Or pass values inline: `PORT=4000 HOMEBASE_DB_PATH=/tmp/hb.db npm start`.
+
+2. **Oura Ring (`OURA_ACCESS_TOKEN`, optional):**
+   - **Quickest (Personal Access Token):** Generate a token at [Oura Cloud Personal Access Tokens](https://cloud.ouraring.com/personal-access-tokens) and set `OURA_ACCESS_TOKEN` in `.env`.
+   - **OAuth with auto-refresh:** Create an app at [Oura Developer Applications](https://cloud.ouraring.com/oauth/applications) (see [Oura API v2 Authentication](https://cloud.ouraring.com/v2/docs#section/Authentication)) and set `OURA_ACCESS_TOKEN`, `OURA_REFRESH_TOKEN`, `OURA_CLIENT_ID`, and `OURA_CLIENT_SECRET`.
+
+3. **Lab PDF parsing (`PDFTOTEXT_BIN`, optional, no key needed):**
+   - Install Poppler locally: `brew install poppler` ([Homebrew poppler](https://formulae.brew.sh/formula/poppler)) on macOS, or `sudo apt install poppler-utils` on Debian/Ubuntu. Set `PDFTOTEXT_BIN` only if `pdftotext` is not on your `PATH`.
+
+4. **Finance & Labs data (no API keys needed):**
+   - Use the built-in Finance CSV and Lab CSV/PDF importers in the UI, or follow [`AI_DATA_IMPORT.md`](./AI_DATA_IMPORT.md) to have an AI assistant import your exports straight into SQLite.
 
 ## Seed, reset, test
 
