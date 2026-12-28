@@ -120,6 +120,18 @@ scripts/  start.js, seed.js, reset.js, import-helper.js
 test/     node:test suites
 ```
 
+## Release Notes
+
+Each merge to `main` adds a short entry below (newest first).
+
+- **2026-12-28 (`81da108`) — Overview Total Assets trend line:** Added a dashed platinum **Total Assets** line alongside warm-gold **Net Worth** on the Overview Net Worth Trend chart, with a compact legend and dual-value currency hover tooltip.
+- **2026-12-28 (`beb7987`) — Tab title, Oura sync, Finance snapshot date & duplicate review:**
+  - Served `<title>Homebase v2</title>` across `/v2` and all `/v2/*` routes.
+  - Added the **Sync Oura** button on Health → Daily & Oura and `POST /api/oura/sync` (using optional `OURA_ACCESS_TOKEN` / refresh env vars or `app_settings`).
+  - Added the **Latest Snapshot** date to Finance.
+  - Added Finance duplicate transaction detection, count banner, *Show only duplicates* filter, `DUP` badges, date/amount editing, delete confirmation, duplicate-review CSV export, and 3 synthetic duplicate pairs in demo seed data.
+- **2026-12-28 (`5960e49`) — Initial open-source release:** Standalone local-first HomeBase v2 (Overview, Health & Labs, Finance, AI Radar, Agents) with 100% synthetic demo data (Alex Rivera), setup guide, `AI_DATA_IMPORT.md` SQLite porting guide, and MIT license.
+
 ## License
 
 MIT, see [LICENSE](./LICENSE). Not medical or financial advice; the demo numbers are made up.
