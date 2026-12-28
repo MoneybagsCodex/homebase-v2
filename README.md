@@ -1,0 +1,117 @@
+# HomeBase v2
+
+A local-first personal dashboard: **Overview, Health (Oura + Labs), Finance, AI Radar and Agents**, in a glassy dark UI.
+Node.js + Express + SQLite (`better-sqlite3`) on the back end, React + Vite + Tailwind + Recharts on the front end.
+
+> **All bundled data is 100% synthetic demo data.** The persona "Alex Rivera" (alex@example.com, San Francisco, CA), every balance,
+> transaction, Oura reading, lab value, Radar item, vendor and URL is fabricated. Radar vendors are fictional and links point to `example.com`.
+> Nothing is fetched from, or sent to, any external service at runtime: no API keys, no accounts, no telemetry.
+
+<!-- Screenshots: run the app, then capture /v2, /v2/health, /v2/labs, /v2/finance, /v2/radar, /v2/agents into docs/screenshots/ and link them here. -->
+
+## Features
+
+* **Overview** (`/v2`): time-of-day greeting; **The Vault** (Total Assets, Liquid Cash, Invested Balance, Net Worth, Total Debt, monthly burn); Net Worth Trend; Radar and Agents highlights; Health summary (biometric rings, flagged labs, active protocols).
+* **Health** (`/v2/health`, "Daily & Oura"): 30-day Readiness / Activity / Sleep chart, biometric rings, sleep, steps, HRV charts, day log.
+* **Labs & Protocols** (`/v2/labs`): the classic nine panels (Lipid, Hormone, Thyroid, Metabolic, Liver, Kidney, CBC, Electrolytes, Vitamins & Minerals), inline trend chart per marker, a clickable **Flagged Now** list, marker detail drawer, next-lab-due countdown, and **Import Labs** (CSV works in-browser; text-based PDFs are read with local `pdftotext`, see below).
+* **Finance** (`/v2/finance`): snapshot history chart (net worth, cash, invested, **debt** line), monthly burn by lane, accounts, transaction search / lane filter / date range, edit drawer, and a working local **CSV import**.
+* **Radar** (`/v2/radar`): AI / dev-ecosystem intelligence feed with **Action required**, **Worth testing** and **Watching** groups, "takeaways" bullets, next-scan banner, an "unseen scan" highlight on the nav until you open the tab, reviewed toggles, landscape and history views.
+* **Agents** (`/v2/agents`): sample AI-agent usage and cost dashboard (plans, quota bars, 14-day trend, per-routine table).
+* `/` redirects to `/v2`; every `/v2/*` route works on direct load / refresh.
+
+## Quickstart
+
+Requires Node.js 18+ (developed on 22).
+
+```bash
+npm install
+npm start          # builds the frontend on first run, seeds demo data, serves http://127.0.0.1:3460/v2
+```
+
+`npm start` runs `vite build` automatically if `dist/` is missing (re-run `npm run build` after editing `src/`).
+For development with hot reload: `npm run dev` (API on :3460, Vite on http://127.0.0.1:5173).
+
+On first start, if the database is missing or empty, `./data/` is created and seeded with the synthetic demo data.
+
+## Configuration
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `PORT` | `3460` | HTTP port. The server always binds to `127.0.0.1`. |
+| `HOMEBASE_DB_PATH` | `./data/homebase.db` | SQLite file. Its folder is created automatically (uploads go to `<folder>/uploads`). |
+| `HOMEBASE_PERSONA_NAME` | stored value (`Alex Rivera`) | Overrides the name shown in the greeting. |
+| `PDFTOTEXT_BIN` | auto-detected | Path to poppler's `pdftotext` for PDF lab import. |
+
+Example: `PORT=4000 HOMEBASE_DB_PATH=/tmp/hb.db npm start`.
+
+## Seed, reset, test
+
+```bash
+npm run seed                 # seed only if the configured DB is empty
+npm run seed -- --force      # wipe demo tables in the configured DB and re-seed
+npm run reset                # delete ONLY the configured DB files (db, -wal, -shm) and re-seed
+npm test                     # node:test suite on a disposable temp DB (seeding, API, SPA routes, importer, lab parser)
+```
+
+`seed`/`reset` only ever touch the path from `HOMEBASE_DB_PATH` (or `./data/homebase.db`). Seed data is deterministic and dates are relative to "today", so the demo always looks current.
+
+## Customizing
+
+* **Persona**: edit `server/seedData.js` (`PERSONA`) and `npm run reset`, or change the row in the DB:
+  `sqlite3 data/homebase.db "UPDATE app_settings SET value='Sam Lee' WHERE key='persona_name'; UPDATE app_settings SET value='Sam' WHERE key='persona_first_name';"`, or set `HOMEBASE_PERSONA_NAME`.
+* **Demo data**: `server/seedData.js` (labs, protocols, Radar items, Agents) and `server/seed.js` (balances, transactions, Oura generators; `TARGET` holds the headline balances).
+* **Styling**: `src/v2/v2.css` (all rules scoped under `.v2-root`; colors, glass, glow), Tailwind utilities in the JSX. Rebuild with `npm run build`.
+* **Port / DB path**: env vars above.
+* **Radar schedule label**: `src/v2/radarSchedule.js` (8:00 AM Pacific by default).
+* **Schema**: `server/db.js`. Tables are created idempotently on every start.
+
+## Importing your own data
+
+Use the UI (Finance -> Import, Labs -> Import Labs), the CLI (`npm run import -- <kind> <file.csv>`, safe upserts with an automatic backup),
+or plain SQL. The full, exact reference is in **[AI_DATA_IMPORT.md](./AI_DATA_IMPORT.md)**.
+
+### For AI assistants (Claude Code, Codex, ChatGPT, ...)
+
+Point your assistant at `AI_DATA_IMPORT.md` (also referenced from `CLAUDE.md` and `AGENTS.md`). In short:
+
+1. **Back up**: `mkdir -p data/backups && sqlite3 data/homebase.db ".backup data/backups/homebase.$(date +%Y%m%d-%H%M%S).db"`
+2. **Inspect**: `sqlite3 data/homebase.db .schema`
+3. **Map and import** with upserts on the unique keys: `oura_*` and `day_logs` -> `date`; `lab_results` -> `(test_name, collection_date)`; `finance_snapshots` -> `(date, time_horizon)`; `accounts` -> `account_name`; `transactions` -> `external_id`. Dates are `YYYY-MM-DD`, money is positive USD, Oura sleep durations are seconds.
+4. **Verify** with the queries in the guide, then **remove the demo rows** if desired.
+
+Starter prompt:
+
+> Read `AI_DATA_IMPORT.md` in this repo. Back up `data/homebase.db`, inspect the schema, then import my Oura export and lab reports at `<PATH>` using idempotent upserts and the documented units. Show a preview, run the verification queries, and summarise row counts. Keep my data local and out of git.
+
+More prompts (finance, clean-up, customizing) are in the guide.
+
+## Lab PDF import
+
+CSV import is parsed in the browser. For PDFs, the server runs poppler's `pdftotext -layout` (install with `brew install poppler` or `apt install poppler-utils`)
+and a deterministic line parser (`Name   value   unit   range   flag` columns, plus a "Collected: <date>" header). **No AI or network is used.** You always get an editable review table before anything is saved.
+Scanned/image PDFs have no text layer: use CSV or paste text. If `pdftotext` is missing you get a clear message and can still use CSV or pasted text.
+
+## Finance CSV import
+
+Finance -> Import accepts a transaction CSV (`date, description, amount, category, account`; separate debit/credit columns are supported). Card payments and transfers are skipped, rows are classified into burn lanes
+(structural / recurring / systemic / behavioral) by built-in keyword rules, duplicates (same date + merchant + amount) are not re-inserted, and you review everything before saving. Pasted narrative summaries are not supported (no AI backend is bundled).
+
+## API (local, unauthenticated, loopback only)
+
+`GET /api/health`, `GET /api/profile`, `GET /api/agents`, `GET|POST /api/entities/:Entity[?sort=-date&limit=N&q={json}]`, `GET|PATCH|DELETE /api/entities/:Entity/:id`, `POST /api/entities/:Entity/bulk`
+(entities: `Account, FinanceSnapshot, FinancialTransaction, OuraReadiness, OuraSleep, OuraActivity, DayLog, Protocol, LabResult, LabPanel`),
+`GET /api/radar`, `POST /api/radar/ingest`, `POST /api/radar/seen`, `PATCH /api/radar/:id`, `POST /api/labs/extract-pdf|extract-text`, `POST /api/finance/parse-csv-snapshot`.
+Requests whose `Host` header is not loopback are rejected (DNS-rebinding guard). Do not expose this server to a network: it has no authentication.
+
+## Project layout
+
+```
+server/   Express app (app.js), schema (db.js), seeding (seed.js, seedData.js), radar.js, labs.js, importer.js, CSV parser
+src/v2/   React UI (V2App, views, RadarView, AgentsView, drawers, charts, v2.css)
+scripts/  start.js, seed.js, reset.js, import-helper.js
+test/     node:test suites
+```
+
+## License
+
+MIT, see [LICENSE](./LICENSE). Not medical or financial advice; the demo numbers are made up.
