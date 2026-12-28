@@ -7,13 +7,15 @@ import crypto from 'node:crypto';
 import { ENTITIES, ROOT, columnsOf } from './db.js';
 import { radarRouter } from './radar.js';
 import { labsRouter } from './labs.js';
+import { createOuraSync } from './oura.js';
+import { isV2Path, titleForPath } from '../src/lib/routeTitle.js';
 import { isCsvSnapshotPrompt, parseCsvSnapshot, parseSnapshotPrompt } from './csvSnapshotParser.js';
 
 const newId = () => crypto.randomBytes(12).toString('hex');
 const nowIso = () => new Date().toISOString();
 const RESERVED = new Set(['id', 'created_date', 'updated_date']);
 
-export function createApp(db, { uploadDir, distDir = path.join(ROOT, 'dist') } = {}) {
+export function createApp(db, { uploadDir, distDir = path.join(ROOT, 'dist'), env = process.env, ouraFetch } = {}) {
   uploadDir = uploadDir || fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'homebase-uploads-'));
   fs.mkdirSync(uploadDir, { recursive: true });
   const app = express();
@@ -122,6 +124,13 @@ export function createApp(db, { uploadDir, distDir = path.join(ROOT, 'dist') } =
   app.use('/api/radar', radarRouter(db));
   app.use('/api/labs', labsRouter({ uploadDir }));
 
+  // ---------- optional Oura sync (needs OURA_ACCESS_TOKEN; see README) ----------
+  const syncOura = createOuraSync({ db, env, ...(ouraFetch ? { fetchImpl: ouraFetch } : {}) });
+  app.post('/api/oura/sync', async (req, res) => {
+    const { status, body } = await syncOura();
+    res.status(status).json(body);
+  });
+
   // ---------- agents (sample usage data from the DB) ----------
   app.get('/api/agents', (req, res) => {
     const plans = db.prepare('SELECT key,name,description,monthly_cost AS cost,used_pct AS used,reset_note AS reset FROM agent_plans ORDER BY sort_order').all();
@@ -170,7 +179,15 @@ export function createApp(db, { uploadDir, distDir = path.join(ROOT, 'dist') } =
   app.get('/', (req, res) => res.redirect(302, '/v2'));
   if (fs.existsSync(path.join(distDir, 'index.html'))) {
     app.use(express.static(distDir, { index: false }));
-    app.use((req, res, next) => (req.method === 'GET' ? res.sendFile(path.join(distDir, 'index.html')) : next())); // SPA fallback (/v2/*)
+    const index = path.join(distDir, 'index.html');
+    app.use(async (req, res, next) => { // SPA fallback (/v2/*) with the tab title stamped into the served HTML
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      if (!isV2Path(req.path)) return res.sendFile(index);
+      try {
+        const html = await fs.promises.readFile(index, 'utf8');
+        res.type('html').send(html.replace(/<title>[^<]*<\/title>/, `<title>${titleForPath(req.path)}</title>`));
+      } catch (e) { next(e); }
+    });
   } else {
     app.get('/v2{/*splat}', (req, res) => res.status(503).type('text').send('Frontend not built. Run: npm run build'));
   }

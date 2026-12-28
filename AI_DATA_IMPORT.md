@@ -128,6 +128,9 @@ Mapping hints for the Oura Cloud API / export: `readiness.score` -> `score`; `re
 `resting_heart_rate`; `sleep.total_sleep_duration` is already seconds; `average_hrv` is ms; `activity.steps`, `active_calories`.
 Some exports give hours or minutes; **convert to seconds**.
 
+**Optional live sync instead of file import:** set `OURA_ACCESS_TOKEN` (and optionally `OURA_REFRESH_TOKEN` + `OURA_CLIENT_ID` + `OURA_CLIENT_SECRET`) in the server's environment, restart, and use *Sync Oura* on `/v2/health` or `POST /api/oura/sync`.
+It upserts the last ~14 days into `oura_readiness` / `oura_sleep` / `oura_activity` by `date` (sleep is dated to the night it started). Never paste tokens into prompts, files in git, or logs. Without a token the endpoint returns `configured:false` and does nothing.
+
 ### Lab results and a panel
 
 ```sql

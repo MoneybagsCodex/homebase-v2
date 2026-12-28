@@ -12,7 +12,7 @@ Node.js + Express + SQLite (`better-sqlite3`) on the back end, React + Vite + Ta
 ## Features
 
 * **Overview** (`/v2`): time-of-day greeting; **The Vault** (Total Assets, Liquid Cash, Invested Balance, Net Worth, Total Debt, monthly burn); Net Worth Trend; Radar and Agents highlights; Health summary (biometric rings, flagged labs, active protocols).
-* **Health** (`/v2/health`, "Daily & Oura"): 30-day Readiness / Activity / Sleep chart, biometric rings, sleep, steps, HRV charts, day log.
+* **Health** (`/v2/health`, "Daily & Oura", with an optional **Sync Oura** button, see Configuration): 30-day Readiness / Activity / Sleep chart, biometric rings, sleep, steps, HRV charts, day log.
 * **Labs & Protocols** (`/v2/labs`): the classic nine panels (Lipid, Hormone, Thyroid, Metabolic, Liver, Kidney, CBC, Electrolytes, Vitamins & Minerals), inline trend chart per marker, a clickable **Flagged Now** list, marker detail drawer, next-lab-due countdown, and **Import Labs** (CSV works in-browser; text-based PDFs are read with local `pdftotext`, see below).
 * **Finance** (`/v2/finance`): snapshot history chart (net worth, cash, invested, **debt** line), monthly burn by lane, accounts, transaction search / lane filter / date range, edit drawer, and a working local **CSV import**.
 * **Radar** (`/v2/radar`): AI / dev-ecosystem intelligence feed with **Action required**, **Worth testing** and **Watching** groups, "takeaways" bullets, next-scan banner, an "unseen scan" highlight on the nav until you open the tab, reviewed toggles, landscape and history views.
@@ -41,6 +41,12 @@ On first start, if the database is missing or empty, `./data/` is created and se
 | `HOMEBASE_DB_PATH` | `./data/homebase.db` | SQLite file. Its folder is created automatically (uploads go to `<folder>/uploads`). |
 | `HOMEBASE_PERSONA_NAME` | stored value (`Alex Rivera`) | Overrides the name shown in the greeting. |
 | `PDFTOTEXT_BIN` | auto-detected | Path to poppler's `pdftotext` for PDF lab import. |
+| `OURA_ACCESS_TOKEN` | unset | Optional. Enables **Sync Oura** (Health -> Daily & Oura): pulls the last ~14 days of Oura Cloud API v2 sleep / readiness / activity and upserts by date. Unset = fully offline demo. |
+| `OURA_REFRESH_TOKEN`, `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET` | unset | Optional, all three needed to auto-refresh an expired OAuth access token. Refreshed tokens are stored in the local `app_settings` table. |
+| `OURA_API_BASE` | `https://api.ouraring.com` | Optional override (e.g. for testing against a mock). |
+
+Oura credentials are read from the environment (or `app_settings` rows `oura_access_token`, `oura_refresh_token`, `oura_client_id`, `oura_client_secret`); they are never logged, returned by the API or committed.
+Without them, `POST /api/oura/sync` returns `{ "success": false, "configured": false, "message": "..." }` and the button shows that message.
 
 Example: `PORT=4000 HOMEBASE_DB_PATH=/tmp/hb.db npm start`.
 
@@ -93,6 +99,8 @@ Scanned/image PDFs have no text layer: use CSV or paste text. If `pdftotext` is 
 
 ## Finance CSV import
 
+Finance shows the **Latest Snapshot** date and a **possible duplicates** banner (same date + amount, or same merchant + amount in a month; recurring and income skipped) with a *Show only duplicates* filter, `DUP` badges, an edit/delete drawer (date and amount editable) and a *Download review CSV* export. The demo seed contains a few intentional duplicates.
+
 Finance -> Import accepts a transaction CSV (`date, description, amount, category, account`; separate debit/credit columns are supported). Card payments and transfers are skipped, rows are classified into burn lanes
 (structural / recurring / systemic / behavioral) by built-in keyword rules, duplicates (same date + merchant + amount) are not re-inserted, and you review everything before saving. Pasted narrative summaries are not supported (no AI backend is bundled).
 
@@ -100,7 +108,7 @@ Finance -> Import accepts a transaction CSV (`date, description, amount, categor
 
 `GET /api/health`, `GET /api/profile`, `GET /api/agents`, `GET|POST /api/entities/:Entity[?sort=-date&limit=N&q={json}]`, `GET|PATCH|DELETE /api/entities/:Entity/:id`, `POST /api/entities/:Entity/bulk`
 (entities: `Account, FinanceSnapshot, FinancialTransaction, OuraReadiness, OuraSleep, OuraActivity, DayLog, Protocol, LabResult, LabPanel`),
-`GET /api/radar`, `POST /api/radar/ingest`, `POST /api/radar/seen`, `PATCH /api/radar/:id`, `POST /api/labs/extract-pdf|extract-text`, `POST /api/finance/parse-csv-snapshot`.
+`GET /api/radar`, `POST /api/radar/ingest`, `POST /api/radar/seen`, `PATCH /api/radar/:id`, `POST /api/labs/extract-pdf|extract-text`, `POST /api/finance/parse-csv-snapshot`, `POST /api/oura/sync`.
 Requests whose `Host` header is not loopback are rejected (DNS-rebinding guard). Do not expose this server to a network: it has no authentication.
 
 ## Project layout

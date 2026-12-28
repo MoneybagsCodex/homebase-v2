@@ -87,6 +87,17 @@ export function seedDatabase(db, { today = new Date(), force = false } = {}) {
       if (rand() < 0.04) add(k, 'Page & Ink Books', 18 + rand() * 22, 'behavioral', 'Shopping');
       if (rand() < 0.05) add(k, 'Citywide Pharmacy', 14 + rand() * 30, 'recurring', 'Pharmacy');
     }
+    // Intentional synthetic duplicates (same date + amount, e.g. a double-posted charge) so the Finance
+    // "possible duplicates" review/cleanup tool has something to show. The second copy is created later.
+    for (const [k, merchant, amount, lane, desc] of [
+      [6, 'Shopmart Online', 42.18, 'behavioral', 'Shopping'],
+      [14, 'Page & Ink Books', 27.4, 'behavioral', 'Shopping'],
+      [20, 'Tasty Thai Kitchen', 38.5, 'behavioral', 'Dining'],
+    ]) {
+      add(k, merchant, amount, lane, desc);
+      add(k, merchant, amount, lane, desc);
+      txs[txs.length - 1].created_date = new Date(Date.parse(now) + 60_000).toISOString();
+    }
     for (const t of txs) ins('transactions', t);
 
     // ---------- snapshots ----------

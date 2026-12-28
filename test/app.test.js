@@ -107,7 +107,7 @@ test('SPA routes serve index.html; / redirects to /v2; unknown /api is JSON 404'
   for (const p of ['/v2', '/v2/health', '/v2/labs', '/v2/finance', '/v2/radar', '/v2/agents']) {
     const r = await get(p);
     assert.equal(r.status, 200, p);
-    assert.match(await r.text(), /<title>spa<\/title>/);
+    assert.match(await r.text(), /<title>Homebase v2<\/title>/);
   }
   const root = await fetch(base + '/', { redirect: 'manual' });
   assert.equal(root.status, 302);

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import './v2.css';
 import { useV2Data } from './data';
+import { titleForPath } from '../lib/routeTitle';
 import { FinanceView, HealthHub, Overview } from './views';
 import { RadarView } from './RadarView';
 import { AgentsView } from './AgentsView';
@@ -18,7 +19,8 @@ export default function V2App() {
   const { view } = useParams();
   // /v2/labs is the Labs & Protocols sub-view of the Health tab
   const active = view === 'labs' ? 'health' : TABS.some((t) => t.id === view) ? view : 'overview';
-  const { loading, errors, d, reload, patchTx } = useV2Data();
+  const { loading, errors, d, reload } = useV2Data();
+  useEffect(() => { document.title = titleForPath(window.location.pathname); }, [view]);
 
   // Radar "new scan" state. radarUnseen drives the orange nav highlight (only shown off the Radar tab);
   // radarNewOnVisit drives the "New scan" badge for the current Radar visit.
@@ -98,7 +100,7 @@ export default function V2App() {
           {errors.length > 0 && (
             <div className="mb-6 text-xs text-rose-300/80">Some sources failed to load: {errors.join(' · ')}</div>
           )}
-          <View d={d} loading={loading} reload={reload} patchTx={patchTx} newScan={radarNewOnVisit} />
+          <View d={d} loading={loading} reload={reload} newScan={radarNewOnVisit} />
         </main>
       </div>
     </div>

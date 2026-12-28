@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Search, FlaskConical, Pill, Radar, Upload, X, ChevronDown } from 'lucide-react';
+import { Search, FlaskConical, Pill, Radar, Upload, X, ChevronDown, RefreshCw, Download, AlertTriangle } from 'lucide-react';
 import { DASH, LAB_INTERVAL_MONTHS, useFirstName, fdate, flagOf, hm, isFlagged, money, nextLabDue, num } from './data';
 import { GlowArea, Glass, LANES, Label, Ring, Stat, rowButton } from './ui';
 import LabDrawer, { Trend } from './LabDrawer';
@@ -8,6 +8,7 @@ import TxDrawer, { LANE_OPTIONS } from './TxDrawer';
 import ImportDrawer from './ImportDrawer';
 import LabImportDrawer from './LabImportDrawer';
 import { nextRadarSchedule } from './radarSchedule';
+import { duplicateReviewCsv, reviewDuplicates } from './finance';
 
 const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -307,6 +308,29 @@ export function HealthHub(props) {
   const sub = view === 'labs' || sp.get('tab') === 'labs' ? 'labs' : 'daily';
   const go = (k) => navigate(k === 'labs' ? LABS_HREF : '/v2/health');
   const [importing, setImporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState(null);
+  const syncOura = async () => {
+    setSyncing(true);
+    setSyncStatus(null);
+    try {
+      const response = await fetch('/api/oura/sync', { method: 'POST' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        setSyncStatus({ error: true, message: result.message || result.error || 'Oura sync failed. Try again in a moment.' });
+        return;
+      }
+      const { errors } = await props.reload();
+      const refreshFailed = errors.some((error) => /^(sleep|readiness|activity|daylogs):/.test(error));
+      setSyncStatus(refreshFailed
+        ? { error: true, message: 'Oura synced, but the health data could not refresh. Reload the page to see the latest records.' }
+        : { message: result.latest_date ? `Oura synced through ${fdate(result.latest_date)}.` : 'Oura sync complete. No recent records were returned.' });
+    } catch {
+      setSyncStatus({ error: true, message: 'Oura sync failed. Try again in a moment.' });
+    } finally {
+      setSyncing(false);
+    }
+  };
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -315,10 +339,18 @@ export function HealthHub(props) {
             <button key={k} type="button" aria-pressed={sub === k} className={`v2-tab rd-pill ${sub === k ? 'on' : ''}`} onClick={() => go(k)}>{t}</button>
           ))}
         </div>
-        {sub === 'labs' && (
+        {sub === 'labs' ? (
           <button type="button" className="v2-btn primary" onClick={() => setImporting(true)}><Upload size={15} />Import Labs</button>
+        ) : (
+          <button type="button" className="v2-btn primary" onClick={syncOura} disabled={syncing}>
+            <RefreshCw size={15} className={syncing ? 'animate-spin' : undefined} aria-hidden="true" />
+            {syncing ? 'Syncing Oura…' : 'Sync Oura'}
+          </button>
         )}
       </div>
+      {sub === 'daily' && syncStatus && (
+        <div className={syncStatus.error ? 'v2-err' : 'text-sm v2-soft'} role={syncStatus.error ? 'alert' : 'status'}>{syncStatus.message}</div>
+      )}
       {sub === 'labs' ? <LabsView {...props} /> : <HealthView {...props} />}
       {sub === 'labs' && <LabImportDrawer open={importing} onClose={() => setImporting(false)} onDone={props.reload} />}
     </div>
@@ -448,7 +480,7 @@ export function HealthView({ d, loading }) {
   );
 }
 
-export function FinanceView({ d, loading, reload, patchTx }) {
+export function FinanceView({ d, loading, reload }) {
   const s = d?.snap;
   const accounts = useMemo(() => [...(d?.accounts || [])].sort((a, b) => (n(b.current_balance) ?? -Infinity) - (n(a.current_balance) ?? -Infinity)), [d]);
   const PAGE = 40;
@@ -459,7 +491,19 @@ export function FinanceView({ d, loading, reload, patchTx }) {
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState(null);
   const [importing, setImporting] = useState(false);
-  const allTxs = d?.txs || [];
+  const [onlyDuplicates, setOnlyDuplicates] = useState(false);
+  const { ids: duplicateIds, groups } = useMemo(() => reviewDuplicates(d?.txs || []), [d]);
+  const allTxs = useMemo(() => (d?.txs || [])
+    .filter((row) => (onlyDuplicates ? duplicateIds.has(row.id) : !row.excluded_from_ledger))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '')), [d, duplicateIds, onlyDuplicates]);
+  const downloadReview = () => {
+    const url = URL.createObjectURL(new Blob([duplicateReviewCsv(groups)], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'duplicate-review.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
   const laneCounts = useMemo(() => {
     const m = new Map();
     allTxs.forEach((t) => { const k = t.lane || 'unassigned'; m.set(k, (m.get(k) || 0) + 1); });
@@ -484,7 +528,10 @@ export function FinanceView({ d, loading, reload, patchTx }) {
   return (
     <div className="v2-fade space-y-10">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-light v2-soft">Finance</h1>
+        <div>
+          <h1 className="text-xl font-light v2-soft">Finance</h1>
+          {d?.latestSnapshotDate && <p className="text-xs v2-muted mt-1">Latest Snapshot <span className="v2-num v2-soft">{d.latestSnapshotDate}</span></p>}
+        </div>
         <button type="button" className="v2-btn primary" onClick={() => setImporting(true)}><Upload size={15} />Import</button>
       </div>
       <HeroRow d={d} loading={loading} finance />
@@ -538,6 +585,18 @@ export function FinanceView({ d, loading, reload, patchTx }) {
           </Glass>
           <Glass className="lg:col-span-7 p-6 md:p-9">
             <Label>Recent transactions</Label>
+            {(duplicateIds.size > 0 || onlyDuplicates) && (
+              <div className="v2-duplicate-banner mt-4">
+                <div className="flex items-center gap-2 text-sm font-medium"><AlertTriangle size={16} aria-hidden="true" />{duplicateIds.size} possible duplicate transactions</div>
+                <div className="v2-soft text-xs mt-1">Same date and amount, or the same merchant and amount within one month. Recurring charges and income are skipped for cross-date matches.</div>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button type="button" className="v2-btn" onClick={() => { setOnlyDuplicates(!onlyDuplicates); setShown(PAGE); }}>
+                    {onlyDuplicates ? 'Show all transactions' : 'Show only duplicates'}
+                  </button>
+                  <button type="button" className="v2-btn" onClick={downloadReview} disabled={!groups.length}><Download size={14} />Download review CSV</button>
+                </div>
+              </div>
+            )}
             <div className="mt-4 space-y-3">
               <div className="relative">
                 <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-200/70" />
@@ -561,11 +620,14 @@ export function FinanceView({ d, loading, reload, patchTx }) {
               {txs.length === 0 && <div className="v2-muted text-sm py-4">{loading ? DASH : 'No transactions match.'}</div>}
               {txs.map((t) => (
                 <div key={t.id} {...rowButton(() => setEditing(t))} aria-label={`Edit ${t.merchant || t.description || 'transaction'}`}
-                  className="v2-row clickable" style={{ gridTemplateColumns: '64px 1fr auto' }}>
+                  className={`v2-row clickable ${duplicateIds.has(t.id) ? 'duplicate' : ''}`} style={{ gridTemplateColumns: '64px 1fr auto' }}>
                   <span className="text-xs v2-muted">{fdate(t.date, false)}</span>
                   <div className="min-w-0">
-                    <div className="text-sm truncate">{t.merchant || t.description || DASH}</div>
-                    <div className="text-xs v2-muted mt-0.5">{t.lane ? laneLabel(t.lane) : DASH}</div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm truncate">{t.merchant || t.description || DASH}</span>
+                      {duplicateIds.has(t.id) && <span className="v2-duplicate-badge" aria-label="Possible duplicate">DUP</span>}
+                    </div>
+                    <div className="text-xs v2-muted mt-0.5">{t.lane ? laneLabel(t.lane) : DASH}{t.excluded_from_ledger && ' · Excluded'}</div>
                   </div>
                   <span className={`v2-num text-sm ${t.type === 'income' ? 'text-emerald-300' : ''}`}>{t.type === 'income' ? '+' : ''}{money(n(t.amount), 2)}</span>
                 </div>
@@ -579,7 +641,7 @@ export function FinanceView({ d, loading, reload, patchTx }) {
           </Glass>
         </div>
       </div>
-      <TxDrawer tx={editing} onClose={() => setEditing(null)} onSaved={patchTx} />
+      <TxDrawer tx={editing} onClose={() => setEditing(null)} onChanged={reload} />
       <ImportDrawer open={importing} onClose={() => setImporting(false)} onDone={reload} />
     </div>
   );

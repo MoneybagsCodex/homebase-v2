@@ -15,6 +15,7 @@ const entity = (name) => {
     filter: (q, sort, limit) => fetch(`${base}?${qs({ q: JSON.stringify(q || {}), sort, limit })}`).then(json),
     create: (data) => send('POST', base, data),
     update: (id, data) => send('PATCH', `${base}/${encodeURIComponent(id)}`, data),
+    delete: (id) => fetch(`${base}/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(json),
   };
 };
 

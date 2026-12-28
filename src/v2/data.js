@@ -1,8 +1,9 @@
 // Data layer for /v2. Loads via GET; writes only happen from explicit user actions (edit drawer / import) via the local API (see api.js).
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatSnapshotDate, latestDisplaySnapshot } from './finance';
 
 const SOURCES = {
-  snapshots: 'FinanceSnapshot?sort=-date&limit=500',
+  snapshots: 'FinanceSnapshot?sort=-date,-created_date&limit=500',
   accounts: 'Account?limit=200',
   txs: 'FinancialTransaction?sort=-date&limit=5000',
   readiness: 'OuraReadiness?sort=-date&limit=60',
@@ -52,26 +53,20 @@ export function useV2Data() {
   const [state, setState] = useState({ loading: true, data: null, errors: [] });
   useEffect(() => {
     let live = true;
-    loadAll().then((r) => live && setState({ loading: false, ...r }));
+    const pending = loadAll();
+    pending.then((r) => live && cache === pending && setState({ loading: false, ...r }));
     return () => { live = false; };
   }, []);
   // Invalidate the cache and refetch everything (used after an import).
   const reload = useCallback(async () => {
     cache = undefined;
-    const r = await loadAll();
-    setState({ loading: false, ...r });
-  }, []);
-  // Apply a saved transaction row to local state immediately (no refetch).
-  const patchTx = useCallback((id, row) => {
-    setState((s) => {
-      if (!s.data) return s;
-      const data = { ...s.data, txs: s.data.txs.map((t) => (t.id === id ? { ...t, ...row } : t)) };
-      cache = Promise.resolve({ data, errors: s.errors });
-      return { ...s, data };
-    });
+    const pending = loadAll();
+    const r = await pending;
+    if (cache === pending) setState({ loading: false, ...r });
+    return r;
   }, []);
   const derived = useMemo(() => (state.data ? derive(state.data) : null), [state.data]);
-  return { loading: state.loading, errors: state.errors, d: derived, reload, patchTx };
+  return { loading: state.loading, errors: state.errors, d: derived, reload };
 }
 
 // First name of the (fictional) persona, from GET /api/profile. Falls back to a neutral greeting.
@@ -367,7 +362,8 @@ function derive(raw) {
   return {
     snap, trend, netWorthTrend: netWorthTrend(snaps), bio, series, daylogs,
     accounts: raw.accounts,
-    txs: raw.txs.filter((t) => !t.excluded_from_ledger),
+    txs: raw.txs, // includes ledger-excluded rows: the Finance view filters them (duplicate review needs them)
+    latestSnapshotDate: formatSnapshotDate(latestDisplaySnapshot(snaps)),
     labs: { markers, history, flagged, total: labs.length, unique: latestBy.size, latestDate: latestLabDate, panels },
     protocols,
     snapCount: snaps.length,

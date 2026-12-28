@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import { api } from './api';
 import { DASH, fdate, money } from './data';
 import { Drawer, Label } from './ui';
@@ -12,8 +12,10 @@ export const LANE_OPTIONS = [
 
 const sameTags = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
 
-function Form({ tx, onClose, onSaved }) {
+function Form({ tx, onClose, onChanged }) {
   const init = {
+    date: tx.date || '',
+    amount: String(tx.amount ?? ''),
     merchant: tx.merchant || '',
     lane: tx.lane || 'behavioral',
     description: tx.description || '',
@@ -23,7 +25,7 @@ function Form({ tx, onClose, onSaved }) {
   };
   const [f, setF] = useState(init);
   const [tagIn, setTagIn] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [action, setAction] = useState('');
   const [err, setErr] = useState('');
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
@@ -37,6 +39,8 @@ function Form({ tx, onClose, onSaved }) {
   const buildPatch = () => {
     const tags = tagIn.trim() && !f.tags.includes(tagIn.trim()) ? [...f.tags, tagIn.trim()] : f.tags;
     const p = {};
+    if (f.date !== init.date) p.date = f.date;
+    if (f.amount !== init.amount) p.amount = Number(f.amount);
     if (f.merchant !== init.merchant) p.merchant = f.merchant;
     if (f.lane !== init.lane) p.lane = f.lane;
     if (f.description !== init.description) p.description = f.description;
@@ -50,14 +54,29 @@ function Form({ tx, onClose, onSaved }) {
     const patch = buildPatch();
     if (Object.keys(patch).length === 0) { onClose(); return; }
     if (!patch.merchant && 'merchant' in patch) { setErr('Merchant is required.'); return; }
-    setSaving(true); setErr('');
+    if (patch.date === '') { setErr('Date is required.'); return; }
+    if ('amount' in patch && (!f.amount.trim() || !Number.isFinite(patch.amount))) { setErr('Enter a valid amount.'); return; }
+    setAction('save'); setErr('');
     try {
-      const res = await api.entities.FinancialTransaction.update(tx.id, patch);
-      onSaved(tx.id, res && typeof res === 'object' && res.id ? res : patch);
+      await api.entities.FinancialTransaction.update(tx.id, patch);
+      await onChanged();
       onClose();
-    } catch (e) {
-      setErr(`Save failed: ${e?.message || 'unknown error'}`);
-      setSaving(false);
+    } catch {
+      setErr('Could not save the transaction. Try again.');
+      setAction('');
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm(`Delete this transaction for ${tx.merchant || tx.description || 'this line item'}?`)) return;
+    setAction('delete'); setErr('');
+    try {
+      await api.entities.FinancialTransaction.delete(tx.id);
+      await onChanged();
+      onClose();
+    } catch {
+      setErr('Could not delete the transaction. Try again.');
+      setAction('');
     }
   };
 
@@ -76,6 +95,16 @@ function Form({ tx, onClose, onSaved }) {
               </div>
             </div>
             <div className="text-xs v2-muted text-right">{fdate(tx.date)}<br />{tx.type || DASH}</div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="v2-field min-w-0">
+              <span className="v2-label block">Transaction date</span>
+              <input type="date" className="v2-input plain" value={f.date} onChange={(e) => set('date', e.target.value)} />
+            </label>
+            <label className="v2-field min-w-0">
+              <span className="v2-label block">Transaction amount</span>
+              <input type="number" step="any" className="v2-input plain" value={f.amount} onChange={(e) => set('amount', e.target.value)} />
+            </label>
           </div>
           <div className="v2-field">
             <Label>Merchant</Label>
@@ -121,19 +150,22 @@ function Form({ tx, onClose, onSaved }) {
           {err && <div className="v2-err" role="alert">{err}</div>}
         </div>
       </div>
-      <div className="v2-drawer-foot">
-        <button type="button" className="v2-btn" onClick={onClose} disabled={saving}>Cancel</button>
-        <button type="button" className="v2-btn primary" onClick={save} disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save changes'}</button>
+      <div className="v2-drawer-foot flex-wrap">
+        <button type="button" className="v2-btn mr-auto" onClick={remove} disabled={!!action}>
+          <Trash2 size={14} className="text-rose-300" aria-hidden="true" />{action === 'delete' ? 'Deleting…' : 'Delete transaction'}
+        </button>
+        <button type="button" className="v2-btn" onClick={onClose} disabled={!!action}>Cancel</button>
+        <button type="button" className="v2-btn primary" onClick={save} disabled={!!action || !dirty}>{action === 'save' ? 'Saving…' : 'Save changes'}</button>
       </div>
     </>
   );
 }
 
 // Form is keyed per transaction so state resets between rows.
-export default function TxDrawer({ tx, onClose, onSaved }) {
+export default function TxDrawer({ tx, onClose, onChanged }) {
   return (
     <Drawer open={!!tx} onClose={onClose} bare title={tx?.merchant || tx?.description || 'Transaction'} subtitle="Edit transaction">
-      {tx && <Form key={tx.id} tx={tx} onClose={onClose} onSaved={onSaved} />}
+      {tx && <Form key={tx.id} tx={tx} onClose={onClose} onChanged={onChanged} />}
     </Drawer>
   );
 }
